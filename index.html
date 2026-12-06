@@ -3678,6 +3678,7 @@
               class="gm-btn-press w-full py-2.5 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-[#00ce7a] border border-emerald-500/30 font-extrabold text-xs">
               📱 Continue with Phone Number (+91 / Global)
             </button>
+            ${state.authError ? `<div class="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-[11px] font-bold text-rose-300 leading-relaxed">${escapeHtml(state.authError)}</div>` : ""}
           </div>
         `;
       } else if (!state.otpSent) {
@@ -3929,11 +3930,19 @@
   </script>
 
   <!-- =====================================================================
-       10. FIREBASE REAL GOOGLE AUTHENTICATION INTEGRATION
+       10. FIREBASE REAL GOOGLE AUTHENTICATION INTEGRATION (POPUP + REDIRECT)
        ===================================================================== -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signInWithRedirect,
+      getRedirectResult,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyA2rAhpryc0R2VifYaphLvhv2PkAjdok",
@@ -3950,28 +3959,70 @@
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
 
-    // Expose real Google Sign-In to Gametric's "Continue with Google" modal button
+    function applyGoogleUser(user) {
+      if (!user) return;
+      state.currentUser = {
+        name: user.displayName || (user.email ? user.email.split("@")[0] : "GametricPlayer"),
+        identifier: user.email || "Google Account",
+        photoURL: user.photoURL || "",
+        provider: "Google",
+        badge: "Verified Google Account",
+        avatarBg: "from-emerald-400 to-cyan-500"
+      };
+      closeAuthModal();
+      renderHeaderControls();
+      if (state.selectedGameId) renderGameModal();
+    }
+
+    // Handle return from Google Redirect Sign-In automatically
+    getRedirectResult(auth)
+      .then((result) => {
+        if (result && result.user) {
+          applyGoogleUser(result.user);
+        }
+      })
+      .catch((error) => {
+        console.error("Google Redirect Error:", error);
+        state.authError = `Google Redirect Error (${error.code || "auth"}): ${error.message}`;
+        openAuthModal();
+      });
+
+    // Expose real Google Sign-In with automatic Redirect fallback if popup closes/crashes
     window.firebaseGoogleSignIn = async () => {
+      if (window.location.protocol === "file:") {
+        state.authError = "Local file (file://) par Google Login block hota hai. Kripya apni live link https://whyy2y.github.io/whyisthis/ open karein.";
+        renderAuthModal();
+        return;
+      }
+
       try {
         state.authError = "";
         const result = await signInWithPopup(auth, provider);
-        const user = result.user;
-        state.currentUser = {
-          name: user.displayName || (user.email ? user.email.split("@")[0] : "GametricPlayer"),
-          identifier: user.email || "Google Account",
-          photoURL: user.photoURL || "",
-          provider: "Google",
-          badge: "Verified Google Account",
-          avatarBg: "from-emerald-400 to-cyan-500"
-        };
-        closeAuthModal();
-        renderHeaderControls();
-        if (state.selectedGameId) renderGameModal();
+        applyGoogleUser(result.user);
       } catch (error) {
-        console.error("Google Sign-In Error:", error);
+        console.warn("Popup sign-in issue, checking fallback:", error.code, error.message);
+        const fallbackCodes = [
+          "auth/popup-blocked",
+          "auth/popup-closed-by-user",
+          "auth/cancelled-popup-request",
+          "auth/internal-error",
+          "auth/network-request-failed"
+        ];
+        if (fallbackCodes.includes(error.code)) {
+          try {
+            state.authError = "Popup blocked/closed — redirecting to Google Sign-In in this tab...";
+            renderAuthModal();
+            await signInWithRedirect(auth, provider);
+            return;
+          } catch (redirErr) {
+            state.authError = `Google Login Error: ${redirErr.message}`;
+            renderAuthModal();
+            return;
+          }
+        }
         state.authError = error.code === "auth/unauthorized-domain"
           ? "Domain not authorized in Firebase! Add 'whyy2y.github.io' in Firebase Authentication > Settings > Authorized domains."
-          : `Google Login Error: ${error.message}`;
+          : `Google Login Error (${error.code || "unknown"}): ${error.message}`;
         renderAuthModal();
       }
     };
@@ -3988,16 +4039,7 @@
     // Keep user logged in across page reloads automatically
     onAuthStateChanged(auth, (user) => {
       if (user) {
-        state.currentUser = {
-          name: user.displayName || (user.email ? user.email.split("@")[0] : "GametricPlayer"),
-          identifier: user.email || "Google Account",
-          photoURL: user.photoURL || "",
-          provider: "Google",
-          badge: "Verified Google Account",
-          avatarBg: "from-emerald-400 to-cyan-500"
-        };
-        renderHeaderControls();
-        if (state.selectedGameId) renderGameModal();
+        applyGoogleUser(user);
       } else if (state.currentUser && state.currentUser.provider === "Google") {
         state.currentUser = null;
         renderHeaderControls();
