@@ -3924,5 +3924,56 @@
       }, 12000);
     });
   </script>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+  import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyA2rAhpryc0R2VifYaphLvhv2PkAjdok",
+    authDomain: "gametric-auth.firebaseapp.com",
+    projectId: "gametric-auth",
+    storageBucket: "gametric-auth.firebasestorage.app",
+    messagingSenderId: "922884476681",
+    appId: "1:922884476681:web:2d2aa7ce64f8ca7129786",
+    measurementId: "G-PGFW2QJE2R"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const provider = new GoogleAuthProvider();
+
+  // "Sign In" likhe hue button ko automatic dhoondhega
+  const loginBtn = Array.from(document.querySelectorAll("button, a")).find(
+    (el) => el.textContent.trim().toLowerCase().includes("sign in")
+  );
+
+  if (loginBtn) {
+    loginBtn.addEventListener("click", async (e) => {
+      e.preventDefault();
+      if (auth.currentUser) {
+        // Agar pehle se login hai toh click karne par logout option
+        if (confirm("Logout karna hai?")) {
+          await signOut(auth);
+        }
+      } else {
+        try {
+          await signInWithPopup(auth, provider);
+        } catch (error) {
+          alert("Login error: " + error.message);
+        }
+      }
+    });
+  }
+
+  onAuthStateChanged(auth, (user) => {
+    if (loginBtn) {
+      if (user) {
+        loginBtn.textContent = user.displayName ? `Hi, ${user.displayName.split(" ")[0]}` : "Signed In";
+      } else {
+        loginBtn.textContent = "Sign In";
+      }
+    }
+  });
+</script>
 </body>
 </html>
