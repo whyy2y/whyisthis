@@ -3527,15 +3527,14 @@
       renderAuthModal();
     }
 
-    function handleOAuthLogin(provider) {
+    async function handleOAuthLogin(provider) {
       if (provider === "Google") {
-        state.currentUser = {
-          name: "Aarav_GamerYT",
-          identifier: "aarav.gamer@gmail.com",
-          provider: "Google",
-          badge: "Verified Google Reviewer",
-          avatarBg: "from-emerald-400 to-cyan-500"
-        };
+        if (window.firebaseGoogleSignIn) {
+          await window.firebaseGoogleSignIn();
+        } else {
+          state.authError = "Firebase Google Auth is still initializing. Please try again in a second.";
+          renderAuthModal();
+        }
       } else {
         state.currentUser = {
           name: "Rohan_ProPlayer",
@@ -3544,9 +3543,9 @@
           badge: "Apple ID Verified",
           avatarBg: "from-slate-200 to-slate-400"
         };
+        closeAuthModal();
+        renderHeaderControls();
       }
-      closeAuthModal();
-      renderHeaderControls();
     }
 
     function handleSendPhoneOtp(e) {
@@ -3589,8 +3588,12 @@
       renderHeaderControls();
     }
 
-    function logoutUser() {
+    async function logoutUser() {
+      const wasGoogle = state.currentUser && state.currentUser.provider === "Google";
       state.currentUser = null;
+      if (wasGoogle && window.firebaseGoogleSignOut) {
+        await window.firebaseGoogleSignOut();
+      }
       closeAuthModal();
       renderHeaderControls();
     }
@@ -3924,56 +3927,82 @@
       }, 12000);
     });
   </script>
-<script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
-  import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
 
-  const firebaseConfig = {
-    apiKey: "AIzaSyA2rAhpryc0R2VifYaphLvhv2PkAjdok",
-    authDomain: "gametric-auth.firebaseapp.com",
-    projectId: "gametric-auth",
-    storageBucket: "gametric-auth.firebasestorage.app",
-    messagingSenderId: "922884476681",
-    appId: "1:922884476681:web:2d2aa7ce64f8ca7129786",
-    measurementId: "G-PGFW2QJE2R"
-  };
+  <!-- =====================================================================
+       10. FIREBASE REAL GOOGLE AUTHENTICATION INTEGRATION
+       ===================================================================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
 
-  const app = initializeApp(firebaseConfig);
-  const auth = getAuth(app);
-  const provider = new GoogleAuthProvider();
+    const firebaseConfig = {
+      apiKey: "AIzaSyA2rAhpryc0R2VifYaphLvhv2PkAjdok",
+      authDomain: "gametric-auth.firebaseapp.com",
+      projectId: "gametric-auth",
+      storageBucket: "gametric-auth.firebasestorage.app",
+      messagingSenderId: "922884476681",
+      appId: "1:922884476681:web:2d2aa7ce64f8ca7129786",
+      measurementId: "G-PGFW2QJE2R"
+    };
 
-  // "Sign In" likhe hue button ko automatic dhoondhega
-  const loginBtn = Array.from(document.querySelectorAll("button, a")).find(
-    (el) => el.textContent.trim().toLowerCase().includes("sign in")
-  );
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
 
-  if (loginBtn) {
-    loginBtn.addEventListener("click", async (e) => {
-      e.preventDefault();
-      if (auth.currentUser) {
-        // Agar pehle se login hai toh click karne par logout option
-        if (confirm("Logout karna hai?")) {
-          await signOut(auth);
-        }
-      } else {
-        try {
-          await signInWithPopup(auth, provider);
-        } catch (error) {
-          alert("Login error: " + error.message);
-        }
+    // Expose real Google Sign-In to Gametric's "Continue with Google" modal button
+    window.firebaseGoogleSignIn = async () => {
+      try {
+        state.authError = "";
+        const result = await signInWithPopup(auth, provider);
+        const user = result.user;
+        state.currentUser = {
+          name: user.displayName || (user.email ? user.email.split("@")[0] : "GametricPlayer"),
+          identifier: user.email || "Google Account",
+          photoURL: user.photoURL || "",
+          provider: "Google",
+          badge: "Verified Google Account",
+          avatarBg: "from-emerald-400 to-cyan-500"
+        };
+        closeAuthModal();
+        renderHeaderControls();
+        if (state.selectedGameId) renderGameModal();
+      } catch (error) {
+        console.error("Google Sign-In Error:", error);
+        state.authError = error.code === "auth/unauthorized-domain"
+          ? "Domain not authorized in Firebase! Add 'whyy2y.github.io' in Firebase Authentication > Settings > Authorized domains."
+          : `Google Login Error: ${error.message}`;
+        renderAuthModal();
+      }
+    };
+
+    // Expose real Google Sign-Out
+    window.firebaseGoogleSignOut = async () => {
+      try {
+        await signOut(auth);
+      } catch (error) {
+        console.error("Sign-Out Error:", error);
+      }
+    };
+
+    // Keep user logged in across page reloads automatically
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        state.currentUser = {
+          name: user.displayName || (user.email ? user.email.split("@")[0] : "GametricPlayer"),
+          identifier: user.email || "Google Account",
+          photoURL: user.photoURL || "",
+          provider: "Google",
+          badge: "Verified Google Account",
+          avatarBg: "from-emerald-400 to-cyan-500"
+        };
+        renderHeaderControls();
+        if (state.selectedGameId) renderGameModal();
+      } else if (state.currentUser && state.currentUser.provider === "Google") {
+        state.currentUser = null;
+        renderHeaderControls();
       }
     });
-  }
-
-  onAuthStateChanged(auth, (user) => {
-    if (loginBtn) {
-      if (user) {
-        loginBtn.textContent = user.displayName ? `Hi, ${user.displayName.split(" ")[0]}` : "Signed In";
-      } else {
-        loginBtn.textContent = "Sign In";
-      }
-    }
-  });
-</script>
+  </script>
 </body>
 </html>
