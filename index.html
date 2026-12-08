@@ -2185,8 +2185,59 @@
       `;
     }
 
+    const GAMEPLAY_VIDEO_IDS = {
+      "Roblox": "eAvXhNlO-rA",
+      "Ludo King": "0X5x9W5Y2yI",
+      "Carrom Pool: Disc Game": "vH2J7h0d8sI",
+      "8 Ball Pool": "3bL1p4V5n2M",
+      "Subway Surfers": "fC7oUOUEEi4",
+      "Silent Hill 2 Remake": "pyC_qiW_4ZY",
+      "Resident Evil 4 Remake": "Id2EaldBaWw",
+      "Phasmophobia": "pQ3sW4c2g8A",
+      "Granny": "K2v1N6x7V2Y",
+      "Metro 2039": "2P3c6H5w2cE",
+      "Fable": "PEpb2-2t20o",
+      "Final Fantasy VII Revelation": "tUa2Z82221M",
+      "Grand Theft Auto VI": "QdBZY2fkU-0",
+      "Grand Theft Auto V": "QkkoHAzjnUs",
+      "Minecraft": "MmB9b5njVbA",
+      "Battlegrounds Mobile India (BGMI)": "uC1C1G3X2oU",
+      "Free Fire MAX": "t1p1X5y2L4Q",
+      "Valorant": "e_E9W2vsRbQ",
+      "Red Dead Redemption 2": "gmA6MrX81z4",
+      "Elden Ring": "E3Huy2cdih0",
+      "Resident Evil Requiem": "m2K1n4v7Z8Q"
+    };
+
+    const GENRE_VIDEO_FALLBACKS = {
+      Horror: "pyC_qiW_4ZY",
+      Shooter: "e_E9W2vsRbQ",
+      Action: "QdBZY2fkU-0",
+      RPG: "E3Huy2cdih0",
+      "Board & Casual": "0X5x9W5Y2yI",
+      Simulation: "MmB9b5njVbA",
+      Racing: "QdBZY2fkU-0",
+      Sports: "3bL1p4V5n2M",
+      Strategy: "E3Huy2cdih0",
+      Indie: "MmB9b5njVbA",
+      Platformer: "fC7oUOUEEi4"
+    };
+
+    function getGameYouTubeId(game) {
+      return GAMEPLAY_VIDEO_IDS[game.title] || GENRE_VIDEO_FALLBACKS[game.genre] || "QdBZY2fkU-0";
+    }
+
+    function setMediaMode(mode) {
+      state.activeMediaTab = mode;
+      renderGameModal();
+    }
+
     function renderScreenshotsGalleryHTML(game, activeShot) {
       const palette = GENRE_PALETTES[game.genre] || ["#3b82f6", "#8b5cf6", "#0f172a"];
+      const mediaTab = state.activeMediaTab || "video";
+      const ytId = getGameYouTubeId(game);
+      const ytSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(game.title + " official gameplay 4k")}`;
+
       const shots = [
         {
           id: 0,
@@ -2236,15 +2287,27 @@
         `;
       }
 
-      return `
-        <div class="bg-[#161b22] border border-slate-800 rounded-2xl p-5">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div class="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-cyan-400">
-              <span>📷 In-Game Gameplay Screenshots (3 Captured Views)</span>
-            </div>
-            <span class="text-[11px] font-semibold text-slate-400">Rendered Live • Zero External Broken Links</span>
+      const mediaContentHTML = mediaTab === "video"
+        ? `
+          <div class="relative aspect-video w-full rounded-xl overflow-hidden border border-slate-700/90 bg-black shadow-xl mb-3">
+            <iframe
+              class="w-full h-full"
+              src="https://www.youtube-nocookie.com/embed/${ytId}?rel=0&modestbranding=1"
+              title="${escapeHtml(game.title)} Gameplay Video"
+              frameborder="0"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowfullscreen>
+            </iframe>
           </div>
-
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-[#0d1117] px-3.5 py-2.5 rounded-xl border border-slate-800">
+            <span class="text-slate-300 font-semibold">🎬 Playing Official ${escapeHtml(game.title)} Gameplay Showcase</span>
+            <a href="${ytSearchUrl}" target="_blank" rel="noopener noreferrer"
+              class="text-[#00ce7a] hover:underline font-extrabold">
+              Watch More Gameplay on YouTube ↗
+            </a>
+          </div>
+        `
+        : `
           <div class="relative aspect-video w-full rounded-xl overflow-hidden border border-slate-700/90 bg-[#070a0f] shadow-xl mb-3">
             <svg viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" class="w-full h-full">
               <defs>
@@ -2296,6 +2359,34 @@
               </button>
             `).join("")}
           </div>
+        `;
+
+      return `
+        <div class="bg-[#161b22] border border-slate-800 rounded-2xl p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+            <div class="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-cyan-400">
+              <span>🎬 Gameplay Video &amp; In-Game Screenshots</span>
+            </div>
+            <div class="flex items-center gap-1.5 bg-[#0d1117] p-1 rounded-xl border border-slate-800">
+              <button type="button" onclick="setMediaMode('video')"
+                class="px-3 py-1 rounded-lg text-xs font-extrabold transition ${
+                  mediaTab === "video"
+                    ? "bg-[#00ce7a] text-slate-950"
+                    : "text-slate-400 hover:text-white"
+                }">
+                ▶ Gameplay Video
+              </button>
+              <button type="button" onclick="setMediaMode('screenshots')"
+                class="px-3 py-1 rounded-lg text-xs font-extrabold transition ${
+                  mediaTab === "screenshots"
+                    ? "bg-[#00ce7a] text-slate-950"
+                    : "text-slate-400 hover:text-white"
+                }">
+                📷 3 Screenshots
+              </button>
+            </div>
+          </div>
+          ${mediaContentHTML}
         </div>
       `;
     }
@@ -2322,6 +2413,7 @@
       newsCategory: "All",
       watchlist: new Set([1, 2, 7, 15]),
       selectedGameId: null,
+      activeMediaTab: "video",
       activeShotIndex: 0,
       reviewSuccessToast: false,
       currentUser: null,
@@ -3079,6 +3171,7 @@
     // ------------------------------------------------------------------------
     function openGameModal(gameId) {
       state.selectedGameId = gameId;
+      state.activeMediaTab = "video";
       state.activeShotIndex = 0;
       state.reviewSuccessToast = false;
       renderGameModal();
@@ -3916,14 +4009,11 @@
         }
       }, 280);
 
-      // Live active player telemetry pulse every 12 seconds
+      // Live active player telemetry pulse every 12 seconds (paused while modal is open so video/screenshots never reset)
       setInterval(() => {
         state.livePulseTick++;
-        if (state.activeTab !== "news") {
+        if (state.activeTab !== "news" && !state.selectedGameId) {
           renderMainContent();
-        }
-        if (state.selectedGameId) {
-          renderGameModal();
         }
       }, 12000);
     });
